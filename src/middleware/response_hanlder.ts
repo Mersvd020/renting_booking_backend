@@ -1,12 +1,12 @@
-import type {NextFunction, Request, Response} from "express";
+import type { NextFunction, Request, Response } from "express";
 import { ZodSchema } from "zod";
 
 // types
 export interface SuccessResponse<T> {
-  success: true;
+  success?: true;
   message?: string;
-  data: T | null;
-  meta?: { page: number; limit: number; totalPage?:number; total: number };
+  data?: T | null;
+  meta?: { page: number; limit: number; totalPage?: number; total: number };
 }
 
 export interface ErrorResponse {
@@ -18,14 +18,28 @@ export interface ErrorResponse {
   };
 }
 
-
+// Spreads object payloads at the top level so the frontend can read fields
+// like `accessToken`, `houses`, `data`, `totalCount` directly.
+// Never injects a top-level `status` field (frontend reads it as HTTP status).
 const sendSuccess = <T>(
   res: Response,
   data: T | null = null,
-  options: { statusCode?: number;redirect?:string ;message?: string; meta?: SuccessResponse<T>["meta"] } = {}
+  options: {
+    statusCode?: number;
+    message?: string;
+    meta?: Record<string, unknown>;
+  } = {}
 ) => {
   const { statusCode = 200, message, meta } = options;
-  const body: SuccessResponse<T> = { success: true, message, data, meta };
+
+  const body: Record<string, unknown> =
+    data !== null && typeof data === "object" && !Array.isArray(data)
+      ? { ...(data as Record<string, unknown>) }
+      : { data };
+
+  if (meta) Object.assign(body, meta);
+  if (message !== undefined) body.message = message;
+
   return res.status(statusCode).json(body);
 };
 
@@ -34,7 +48,7 @@ class AppError extends Error {
     public message: string,
     public statusCode = 500,
     public code = "INTERNAL_ERROR",
-    public details?: { field?: string; message: string;redirect?:string }[]
+    public details?: { field?: string; message: string; redirect?: string }[]
   ) {
     super(message);
     Object.setPrototypeOf(this, AppError.prototype);
@@ -57,7 +71,7 @@ const global_errorHandler = (err: any, req: Request, res: Response, next: NextFu
   res.status(statusCode).json(body);
 };
 
- const validate =
+const validate =
   (schema: { body?: ZodSchema; query?: ZodSchema; params?: ZodSchema }) =>
   (req: Request, res: Response, next: NextFunction) => {
     const details: { field: string; message: string }[] = [];
@@ -75,7 +89,7 @@ const global_errorHandler = (err: any, req: Request, res: Response, next: NextFu
           }))
         );
       } else if (key === "query") {
-        res.locals.query = result.data; 
+        res.locals.query = result.data;
       } else {
         (req as any)[key] = result.data;
       }
@@ -87,12 +101,4 @@ const global_errorHandler = (err: any, req: Request, res: Response, next: NextFu
     next();
   };
 
-
-export {
-    
-    sendSuccess,
-    AppError,
-    global_errorHandler,
-    validate
-  
-};
+export { sendSuccess, AppError, global_errorHandler, validate };

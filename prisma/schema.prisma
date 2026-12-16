@@ -1,8 +1,6 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -12,4 +10,367 @@ datasource db {
   provider = "postgresql"
 }
 
+// ───────────────────────── Enums ─────────────────────────
 
+enum Role {
+  buyer
+  seller
+  admin
+}
+
+enum TransactionType {
+  reservation
+  rental
+  mortgage
+  direct_purchase
+}
+
+enum PropertyType {
+  apartment
+  villa
+  land
+  commercial
+}
+
+enum YardType {
+  PrivateYard @map("Private yard")
+  SharedYard  @map("Shared yard")
+  Backyard    @map("Backyard")
+  NoYard      @map("No yard")
+}
+
+enum BookingStatus {
+  pending
+  confirmed
+  cancelled
+  completed
+}
+
+enum PaymentStatus {
+  pending
+  completed
+  failed
+  refunded
+}
+
+enum CommentStatus {
+  pending
+  approved
+  rejected
+}
+
+enum VerificationPurpose {
+  registration
+  reset_password
+}
+
+enum Gender {
+  male
+  female
+}
+
+// ───────────────────────── Users & auth ─────────────────────────
+
+model User {
+  id             Int       @id @default(autoincrement())
+  email          String    @unique
+  phoneNumber    String?   @unique
+  passwordHash   String?
+  firstName      String?
+  lastName       String?
+  fullName       String?
+  profilePicture String?
+  address        String?
+  buyingHistory  Json?
+  sellingHistory Json?
+  role           Role      @default(buyer)
+  emailVerified  Boolean   @default(false)
+  membershipDate String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  refreshToken    RefreshToken?
+  houses          House[]
+  bookings        Booking[]
+  favorites       Favorite[]
+  comments        Comment[]
+  payments        Payment[]
+  notifications   Notification[]
+  contactMessages ContactMessage[]
+
+  @@index([role])
+  @@index([createdAt])
+}
+
+model RefreshToken {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @unique
+  refreshToken String
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([refreshToken])
+}
+
+// Registration step 1 returns this row's id as tempUserId.
+// Password-reset steps are keyed by [email, purpose].
+model VerificationCode {
+  id         Int                 @id @default(autoincrement())
+  email      String
+  purpose    VerificationPurpose
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int                 @default(0)
+  verifiedAt DateTime?
+  createdAt  DateTime            @default(now())
+
+  @@unique([email, purpose])
+  @@index([expiresAt])
+}
+
+// ───────────────────────── Catalog ─────────────────────────
+
+model Location {
+  id        Int      @id @default(autoincrement())
+  name      String
+  lat       Decimal  @db.Decimal(10, 7)
+  lng       Decimal  @db.Decimal(10, 7)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  houses House[]
+
+  @@index([name])
+}
+
+model Category {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  houses HouseCategory[]
+}
+
+// Minimal: contract exposes house.discount_id/discounted_price but no discount admin API.
+model Discount {
+  id         Int       @id @default(autoincrement())
+  percentage Int
+  isActive   Boolean   @default(true)
+  expiresAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  houses House[]
+}
+
+model House {
+  id              Int             @id @default(autoincrement())
+  title           String
+  caption         String
+  address         String
+  price           Int // Toman
+  capacity        Int             @default(0)
+  rooms           Int             @default(0)
+  bathrooms       Int             @default(0)
+  parking         Int             @default(0)
+  propertyType    PropertyType    @default(apartment)
+  transactionType TransactionType @default(reservation)
+  yardType        YardType?
+  tags            String[]        @default([])
+  lat             Decimal?        @db.Decimal(10, 7)
+  lng             Decimal?        @db.Decimal(10, 7)
+  rate            Float           @default(0)
+  sellerId        Int
+  locationId      Int?
+  discountId      Int?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  seller   User      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  location Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  discount Discount? @relation(fields: [discountId], references: [id], onDelete: SetNull)
+
+  photos     HousePhoto[]
+  categories HouseCategory[]
+  bookings   Booking[]
+  comments   Comment[]
+  favorites  Favorite[]
+
+  @@index([sellerId])
+  @@index([transactionType])
+  @@index([propertyType])
+  @@index([locationId])
+  @@index([price])
+  @@index([updatedAt])
+}
+
+model HousePhoto {
+  id        Int      @id @default(autoincrement())
+  houseId   Int
+  url       String
+  sortOrder Int      @default(0)
+  isMain    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  house House @relation(fields: [houseId], references: [id], onDelete: Cascade)
+
+  @@index([houseId])
+}
+
+model HouseCategory {
+  houseId    Int
+  categoryId Int
+
+  house    House    @relation(fields: [houseId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([houseId, categoryId])
+  @@index([categoryId])
+}
+
+// ───────────────────────── Engagement ─────────────────────────
+
+model Favorite {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  houseId   Int
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  house House @relation(fields: [houseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, houseId])
+  @@index([userId, createdAt])
+  @@index([houseId])
+}
+
+model Comment {
+  id              Int           @id @default(autoincrement())
+  houseId         Int
+  userId          Int
+  title           String
+  caption         String
+  rating          Int           @default(5)
+  status          CommentStatus @default(approved)
+  parentCommentId Int?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  house   House     @relation(fields: [houseId], references: [id], onDelete: Cascade)
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentCommentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
+
+  @@index([houseId])
+  @@index([userId])
+  @@index([parentCommentId])
+  @@index([createdAt])
+}
+
+// ───────────────────────── Bookings & payments ─────────────────────────
+
+model Booking {
+  id           Int           @id @default(autoincrement())
+  userId       Int
+  houseId      Int
+  checkIn      DateTime      @db.Date
+  checkOut     DateTime      @db.Date
+  status       BookingStatus @default(pending)
+  sharedEmail  String
+  sharedMobile String
+  totalPrice   Int           @default(0) // Toman snapshot
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  house     House             @relation(fields: [houseId], references: [id], onDelete: Cascade)
+  travelers BookingTraveler[]
+  payments  Payment[]
+
+  @@index([userId, status])
+  @@index([houseId, checkIn, checkOut])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model BookingTraveler {
+  id         Int     @id @default(autoincrement())
+  bookingId  Int
+  firstName  String
+  lastName   String
+  gender     Gender?
+  birthDate  String
+  nationalId String
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+}
+
+model Payment {
+  id            Int           @id @default(autoincrement())
+  userId        Int
+  bookingId     Int
+  amount        Int // Toman
+  description   String        @default("")
+  status        PaymentStatus @default(pending)
+  paymentUrl    String?
+  authority     String?       @unique
+  transactionId String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([bookingId])
+  @@index([createdAt])
+}
+
+// ───────────────────────── Notifications, blog, contact ─────────────────────────
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  title     String
+  message   String
+  type      String   @default("info")
+  data      Json     @default("{}")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+model Blog {
+  id                   Int      @id @default(autoincrement())
+  title                String
+  caption              String
+  content              String
+  estimatedReadingTime Int      @default(0)
+  coverImage           String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([createdAt])
+}
+
+model ContactMessage {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  title     String
+  message   String
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}

@@ -1,51 +1,111 @@
 import z from "zod";
 
+const emailField = z.string().trim().toLowerCase().email({ message: "invalid email" });
 
-const userIdParams = z.object({userId:z.string().uuid().refine((v)=> ![":userId",""].includes(v),"bad request,please fill feild")});
- const otpCodeBody = z.object({otpCode:z.string({message:"must be string"}).trim().min(6,{message:"At least 6 chars"})})
- const phoneNumberBody = z.object({
-         phoneNumber:z.string().min(11).trim()
-         .transform((phone) => phone.replace(/^\+98/, "0"))
-         .refine((phone) => /^09\d{9}$/.test(phone)),
-        })
+const phoneField = z
+  .string()
+  .trim()
+  .min(11)
+  .transform((phone) => phone.replace(/^\+98/, "0"))
+  .refine((phone) => /^09\d{9}$/.test(phone), { message: "invalid phone number" });
 
-const refreshTokenBody = z.object({refreshToken:z.string().min(1)});
-const userIdHeaders = z.object({userId:z.string().min(1).uuid()});
-
-export const refreshTokenSchema = {body:refreshTokenBody};
-export const userIdUsers = {user:userIdHeaders};
-
-export const refresh_TokenSchema = {
-   body:refreshTokenBody,
-   user:userIdHeaders
-}
-
-export const otpCodeSchema = {body:otpCodeBody};
-export const phoneNumberSchema = {body:phoneNumberBody};        
-export const userIdSchema = {params:userIdParams};
+// ───────────── auth ─────────────
 
 export const LoginRequestSchema = {
-    body:phoneNumberBody
-}
-
-export const LoginCompletationSchema = {
-    body:z.object({
-        otpCode:z.string({message:"must be string"}).trim().min(6,{message:"At least 6 chars"}),
-        phoneNumber:z.string().min(11).trim()
-         .transform((phone) => phone.replace(/^\+98/, "0"))
-         .refine((phone) => /^09\d{9}$/.test(phone))
-    })
-}
-
-export const listUsersSchema = {
-  query: z.object({
-    page: z.coerce.number().int().min(1).default(1),
-    limit: z.coerce.number().int().min(1).max(50).default(12),
-    search: z.string().trim().min(1).optional(),
-    sort: z
-      .enum(["desc", "asc"])
-      .default("desc"),
+  body: z.object({
+    email: emailField,
+    password: z.string().min(1, { message: "password is required" }),
   }),
 };
 
-export type ListUsersQuery = z.infer<typeof listUsersSchema.query>
+export const registerSchema = {
+  body: z.object({
+    email: emailField,
+  }),
+};
+
+export const verifyEmailSchema = {
+  body: z.object({
+    tempUserId: z.coerce.number().int().positive(),
+    verificationCode: z.string().trim().min(4).max(10),
+  }),
+};
+
+export const completeRegistrationSchema = {
+  body: z.object({
+    userId: z.coerce.number().int().positive(),
+    phoneNumber: phoneField,
+    password: z.string().min(6, { message: "password must be at least 6 characters" }),
+    passwordRepeat: z.string().optional(),
+  }),
+};
+
+export const forgotRequestSchema = {
+  body: z.object({
+    email: emailField,
+  }),
+};
+
+export const forgotVerifySchema = {
+  body: z.object({
+    email: emailField,
+    code: z.string().trim().min(4).max(10),
+  }),
+};
+
+export const forgotResetSchema = {
+  body: z.object({
+    email: emailField,
+    password: z.string().min(6, { message: "password must be at least 6 characters" }),
+    passwordRepeat: z.string().optional(),
+  }),
+};
+
+export const refreshSchema = {
+  body: z
+    .object({
+      refreshToken: z.string().min(1).optional(),
+    })
+    .optional(),
+};
+
+// ───────────── users ─────────────
+
+const userIdParams = z.object({ id: z.coerce.number().int().positive() });
+
+export const userIdSchema = {
+  params: userIdParams,
+};
+
+export const updateProfileSchema = {
+  params: userIdParams,
+  body: z.object({
+    email: emailField.optional(),
+    phone: phoneField.optional(),
+    phoneNumber: phoneField.optional(),
+    firstName: z.string().trim().min(1).optional(),
+    lastName: z.string().trim().min(1).optional(),
+    fullName: z.string().trim().min(1).optional(),
+    address: z.string().trim().optional(),
+    buyingHistory: z.unknown().optional(),
+    sellingHistory: z.unknown().optional(),
+  }),
+};
+
+export const changePasswordSchema = {
+  body: z.object({
+    currentPassword: z.string().min(1),
+    newPassword: z.string().min(6, { message: "password must be at least 6 characters" }),
+    repeatNewPassword: z.string().optional(),
+  }),
+};
+
+export type LoginRequestInput = z.infer<typeof LoginRequestSchema.body>;
+export type RegisterInput = z.infer<typeof registerSchema.body>;
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema.body>;
+export type CompleteRegistrationInput = z.infer<typeof completeRegistrationSchema.body>;
+export type ForgotRequestInput = z.infer<typeof forgotRequestSchema.body>;
+export type ForgotVerifyInput = z.infer<typeof forgotVerifySchema.body>;
+export type ForgotResetInput = z.infer<typeof forgotResetSchema.body>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema.body>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema.body>;

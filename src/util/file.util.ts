@@ -18,13 +18,12 @@ class ImageUploader {
   }
 
   public async deleteByUrl(url: string) {
-  
-  const fileName = path.basename(url);
-  try {
-    await unlink(path.join(this.dir, fileName));
-  } catch (err: any) {
-    if (err.code !== "ENOENT") throw err; 
-  }
+    const fileName = path.basename(url);
+    try {
+      await unlink(path.join(this.dir, fileName));
+    } catch (err: any) {
+      if (err.code !== "ENOENT") throw err;
+    }
   }
 
   private diskStorage = multer.diskStorage({
@@ -45,21 +44,19 @@ class ImageUploader {
     },
   });
 
-  
   public getUrl(file: Express.Multer.File) {
     return `${this.publicPath}/${file.filename}`;
   }
 }
 
+const housePhotoUploader = new ImageUploader("house");
+const avatarUploader = new ImageUploader("avatar");
 
+export const housePhoto_Uploader = housePhotoUploader.uploader;
+export const avatar_Uploader = avatarUploader.uploader;
 
+export const getHousePhotoUrl = (file: Express.Multer.File) => housePhotoUploader.getUrl(file);
+export const deleteHousePhotoFile = (url: string) => housePhotoUploader.deleteByUrl(url);
 
-const productImageUpload = new ImageUploader("product");
-
-export const productImage_Uploader = productImageUpload.uploader;
-
-export const getProductImageUrl = (file: Express.Multer.File) =>
-  productImageUpload.getUrl(file);
-
-export const deleteProductImageFile = (url: string) =>
-  productImageUpload.deleteByUrl(url);
+export const getAvatarUrl = (file: Express.Multer.File) => avatarUploader.getUrl(file);
+export const deleteAvatarFile = (url: string) => avatarUploader.deleteByUrl(url);
