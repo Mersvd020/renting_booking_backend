@@ -1,0 +1,44 @@
+services:
+  scent_db:
+    image: postgres:16
+    container_name: scent-database
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mersad
+      POSTGRES_PASSWORD: 1234
+      POSTGRES_DB: scent-db
+    ports:
+      - "5432:5432"
+      #- "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:                                  
+    image: redis:7-alpine
+    container_name: scent-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes    
+
+  scent_backend:
+    build: .
+    container_name: scent-backend
+    restart: unless-stopped
+    env_file:
+    - .env
+    depends_on:
+      - scent_db
+      - redis
+    environment:
+      DATABASE_URL: "postgresql://postgres:1234@db:5432/scent-db?schema=public"
+      REDIS_URL: "redis://redis:6379"
+      PORT: "4000"
+    ports:
+      - "127.0.0.1:4000:4000"
+
+volumes:
+  postgres_data:
+  redis_data:                             
